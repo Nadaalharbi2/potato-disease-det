@@ -187,19 +187,9 @@ Run the application:
 
 Ensure that `best.pt` corresponds to the intended trained model version.
 
-## 9. Research Ethics and Scope
 
-This project is an experimental academic research prototype.
 
-Its outputs are image-derived estimates and must not be interpreted as confirmed plant pathology diagnoses.
-
-The provisional severity categories are not established agronomic intervention thresholds.
-
-Any agricultural treatment decision requires appropriate professional assessment and field validation.
-
-External images, including potential NADEC research data, may only be used subject to applicable authorization.
-
-## 10. Research Context
+## 9. Research Context
 
 This repository supports the research proposal:
 
