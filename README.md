@@ -3,12 +3,6 @@
 
 ### YOLOv8n and HSV-Based Research Prototype
 
-**University of Hail**  
-College of Computer Science and Engineering  
-Executive Master in Artificial Intelligence
-
-**Researcher:** Nada Yahya S. Alhelali  
-**Supervisor:** Dr. Meshari Alazmi
 
 ---
 
