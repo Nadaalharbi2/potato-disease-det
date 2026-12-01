@@ -136,19 +136,9 @@ An initial comparison using one manually annotated image reported:
 
 Further independent annotation and multi-image evaluation are required.
 
-## 6. Known Limitations
 
-The current research prototype has several limitations:
 
-1. Some visibly affected leaves may be classified as Healthy.
-2. Detection confidence does not establish diagnostic certainty.
-3. The preliminary HSV method may include background pixels.
-4. Fixed color thresholds are sensitive to imaging conditions.
-5. The Infection class includes multiple disease and pest-damage categories.
-6. Field generalization has not been established.
-7. Provisional severity tiers are not validated agronomic thresholds.
-
-## 7. Planned Improvements
+## 6. Planned Improvements
 
 The next experimental stages include:
 
@@ -163,7 +153,7 @@ The next experimental stages include:
 
 Planned features must not be interpreted as completed or experimentally validated.
 
-## 8. Streamlit Application
+## 7. Streamlit Application
 
 The repository contains a Streamlit interface for uploading potato leaf images and displaying model predictions.
 
@@ -183,7 +173,7 @@ The currently published application code should be reviewed for confidence handl
 | packages.txt | System dependency configuration |
 | README.md | Project documentation |
 
-## 9. Local Installation
+## 8. Local Installation
 
 Clone the repository:
 
@@ -203,7 +193,7 @@ Run the application:
 
 Ensure that `best.pt` corresponds to the intended trained model version.
 
-## 10. Research Ethics and Scope
+## 9. Research Ethics and Scope
 
 This project is an experimental academic research prototype.
 
@@ -215,7 +205,7 @@ Any agricultural treatment decision requires appropriate professional assessment
 
 External images, including potential NADEC research data, may only be used subject to applicable authorization.
 
-## 11. Research Context
+## 10. Research Context
 
 This repository supports the research proposal:
 
