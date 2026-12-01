@@ -12,9 +12,6 @@ st.set_page_config(
 
 st.title("🌱 منظومة الفحص الذكي لأوراق البطاطس")
 st.caption("نموذج بحثي تجريبي باستخدام YOLOv8n وHSV")
-st.info(
-   
-)
 
 @st.cache_resource
 def load_model():
