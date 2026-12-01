@@ -1,127 +1,213 @@
-import cv2
-import numpy as np
-from PIL import Image
+
 import streamlit as st
+import numpy as np
+import cv2
+from PIL import Image
 from ultralytics import YOLO
 
-# إعداد واجهة الصفحة
 st.set_page_config(
-    page_title="منظومة الفحص الذكي لدرنات البطاطس", layout="centered"
+    page_title="فحص أوراق البطاطس بالذكاء الاصطناعي",
+    layout="wide"
 )
 
-st.title("🌱 منظومة الفحص الصحي الذكي لدرنات البطاطس")
-st.write(
-    " منظومة ذكية قائمة على الذكاء الاصطناعي للكشف عن اللفحة الفطرية وتقدير شدة الإصابة آلياً لدعم القرار الزراعي"
-    "   مشروع بحثي   ."
+st.title("🌱 منظومة الفحص الذكي لأوراق البطاطس")
+st.caption("نموذج بحثي تجريبي باستخدام YOLOv8n وHSV")
+st.info(
+    "النتائج تقديرات آلية، ولا تؤكد وجود مسبب مرضي "
+    "أو سلامة الورقة بشكل قطعي."
 )
 
-# رابط GitHub المباشر
-st.markdown(
-    "📂 **رابط الكود المصدري:**"
-    " [GitHub](https://github.com/Nadaalharbi2/potato-disease-det)"
+@st.cache_resource
+def load_model():
+    return YOLO("best.pt")
+
+try:
+    model = load_model()
+except Exception as e:
+    st.error(f"تعذر تحميل النموذج: {e}")
+    st.stop()
+
+st.sidebar.header("إعدادات الفحص")
+
+conf_threshold = st.sidebar.slider(
+    "الحد الأدنى لعرض الكشف",
+    0.05, 0.95, 0.25, 0.05
 )
 
-# إضافة زر أنيق في الشريط الجانبي
-with st.sidebar:
-  st.title("🌿 عن المنظومة")
-  st.info(
-      "هذا التطبيق يعتمد على نموذج YOLOv8 المخصص للكشف المبكر عن الأمراض"
-      " الفطرية في أوراق البطاطس وحساب مساحة الإصابة عبر HSV."
-  )
-  st.link_button(
-      "💻 عرض المستودع على GitHub",
-      "https://github.com/Nadaalharbi2/potato-disease-det",
-  )
+review_threshold = st.sidebar.slider(
+    "عتبة المراجعة التجريبية",
+    0.30, 0.95, 0.60, 0.05
+)
+
+st.sidebar.caption(
+    "عتبة المراجعة مؤقتة، ويجب معايرتها "
+    "باستخدام بيانات التحقق."
+)
+
+st.sidebar.write("الفئات:", model.names)
+
+uploads = st.file_uploader(
+    "ارفعي صور أوراق البطاطس",
+    type=["jpg", "jpeg", "png"],
+    accept_multiple_files=True
+)
+
+def estimate_damage(image_rgb, box):
+    """تقدير تجريبي لتغير اللون داخل مربع الكشف."""
+    h, w = image_rgb.shape[:2]
+    x1, y1, x2, y2 = map(int, box)
+
+    x1 = max(0, min(x1, w))
+    x2 = max(0, min(x2, w))
+    y1 = max(0, min(y1, h))
+    y2 = max(0, min(y2, h))
+
+    if x2 <= x1 or y2 <= y1:
+        return None
+
+    roi = image_rgb[y1:y2, x1:x2]
+    hsv = cv2.cvtColor(roi, cv2.COLOR_RGB2HSV)
+
+    leaf_mask = cv2.inRange(
+        hsv,
+        np.array([10, 30, 20]),
+        np.array([90, 255, 255])
+    )
+
+    damage_mask = cv2.inRange(
+        hsv,
+        np.array([10, 40, 20]),
+        np.array([30, 255, 180])
+    )
+
+    # منع احتساب بكسلات خارج القناع المرشح
+    damage_mask = cv2.bitwise_and(
+        damage_mask, leaf_mask
+    )
+
+    leaf_area = cv2.countNonZero(leaf_mask)
+
+    if leaf_area == 0:
+        return None
+
+    damaged_area = cv2.countNonZero(damage_mask)
+
+    return 100 * damaged_area / leaf_area
+
+
+if uploads:
+    for index, upload in enumerate(uploads, 1):
+        st.divider()
+        st.subheader(f"فحص الصورة رقم {index}")
+
+        image = Image.open(upload).convert("RGB")
+        rgb = np.array(image)
+
+        result = model.predict(
+            source=rgb,
+            conf=conf_threshold,
+            imgsz=640,
+            verbose=False
+        )[0]
+
+        left, right = st.columns(2)
+
+        with left:
+            st.image(
+                image,
+                caption="الصورة الأصلية",
+                use_container_width=True
+            )
+
+        with right:
+            plotted = cv2.cvtColor(
+                result.plot(), cv2.COLOR_BGR2RGB
+            )
+            st.image(
+                plotted,
+                caption="تنبؤ النموذج",
+                use_container_width=True
+            )
+
+        detections = []
+
+        for box in result.boxes:
+            class_id = int(box.cls.item())
+            confidence = float(box.conf.item())
+            name = str(model.names[class_id]).lower()
+
+            detections.append({
+                "label": name,
+                "confidence": confidence,
+                "box": box.xyxy[0].tolist()
+            })
+
+        if not detections:
+            st.warning(
+                "لم يكتشف النموذج ورقة بالحد الحالي. "
+                "النتيجة غير حاسمة."
+            )
+            continue
+
+        # في الصور متعددة الأوراق، نعرض كل كشف
+        # ولا نعتبر اختيار الأعلى تشخيصًا للصورة كاملة.
+        for j, detection in enumerate(detections, 1):
+            label = detection["label"]
+            confidence = detection["confidence"]
+
+            st.write(
+                f"**الكشف {j}: {label}** "
+                f"— الثقة: {confidence:.1%}"
+            )
+
+            if confidence < review_threshold:
+                st.warning(
+                    "درجة الثقة منخفضة وفق عتبة "
+                    "المراجعة التجريبية. تحتاج النتيجة "
+                    "إلى فحص إضافي."
+                )
+            elif label == "infection":
+                st.error(
+                    "اكتشف النموذج علامات اشتباه "
+                    "بإصابة أو ضرر مرئي."
+                )
+            elif label == "healthy":
+                st.success(
+                    "لم يكتشف النموذج إصابة في "
+                    "هذا الكشف، ولا يضمن ذلك سلامة الورقة."
+                )
+            else:
+                st.warning("فئة غير معروفة.")
+
+            if label == "infection":
+                severity = estimate_damage(
+                    rgb, detection["box"]
+                )
+
+                if severity is None:
+                    st.warning(
+                        "تعذر حساب نسبة تغير اللون."
+                    )
+                else:
+                    st.metric(
+                        "نسبة تغير اللون التجريبية",
+                        f"{severity:.2f}%"
+                    )
+
+                    if severity < 15:
+                        tier = "Tier 1"
+                    elif severity <= 35:
+                        tier = "Tier 2"
+                    else:
+                        tier = "Tier 3"
+
+                    st.caption(
+                        f"{tier} — تصنيف بحثي أولي "
+                        "وليس توصية زراعية معتمدة."
+                    )
 
 st.divider()
-
-# خانة رفع الصور
-uploaded_files = st.file_uploader(
-    "ارفع صور أوراق البطاطس للفحص (يمكنك اختيار عدة صور معاً):",
-    type=["jpg", "jpeg", "png"],
-    accept_multiple_files=True,
+st.caption(
+    "تطوير بحثي ضمن مشروع الكشف عن أمراض "
+    "أوراق البطاطس وتقدير الضرر المرئي."
 )
-
-if uploaded_files:
-  with st.spinner("جاري تحميل النموذج..."):
-    model = YOLO("best.pt")
-
-  st.write(f"📊 إجمالي الصور المرفوعة: **{len(uploaded_files)}**")
-  st.divider()
-
-  for idx, uploaded_file in enumerate(uploaded_files, start=1):
-    st.markdown(f"### 🍃 فحص الصورة رقم ({idx}): `{uploaded_file.name}`")
-
-    image = Image.open(uploaded_file)
-    img_array = np.array(image)
-
-    col1, col2 = st.columns(2)
-    with col1:
-      st.image(image, caption="الصورة الأصلية", use_container_width=True)
-
-    results = model.predict(source=img_array, conf=0.25)
-    res = results[0]
-
-    res_bgr = res.plot()
-    res_rgb = cv2.cvtColor(res_bgr, cv2.COLOR_BGR2RGB)
-
-    with col2:
-      st.image(
-          res_rgb,
-          caption="تحديد مناطق الإصابة (YOLOv8)",
-          use_container_width=True,
-      )
-
-    labels = [model.names[int(b.cls[0])] for b in res.boxes]
-    is_infected = any("infect" in l.lower() for l in labels)
-    is_healthy = any("health" in l.lower() for l in labels)
-
-    if is_infected:
-      img_bgr = cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
-      hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
-
-      mask_leaf = cv2.inRange(
-          hsv, np.array([10, 30, 20]), np.array([90, 255, 255])
-      )
-      mask_blight = cv2.inRange(
-          hsv, np.array([10, 40, 20]), np.array([30, 255, 180])
-      )
-
-      leaf_area = cv2.countNonZero(mask_leaf)
-      blight_area = cv2.countNonZero(mask_blight)
-
-      severity_pct = (blight_area / leaf_area * 100) if leaf_area > 0 else 0.0
-
-      if severity_pct < 15:
-        tier = "خفيف - Tier 1 (< 15%)"
-        action = (
-            "إزالة الورقة يدوياً (Pinch-off) دون استخدام أي مبيدات كيميائية."
-        )
-      elif severity_pct <= 35:
-        tier = "متوسط - Tier 2 (15% - 35%)"
-        action = "رش فطري موجه يقتصر على الصينية أو الطاولة المتضررة فقط."
-      else:
-        tier = "شديد - Tier 3 (> 35%)"
-        action = (
-            "حجر وعزل فوري للصينية لمنع انتشار الأبواغ عبر مراوح وسادات"
-            " التبريد."
-        )
-
-      st.error("⚠️ النتيجة: مصابة باللفحة الفطرية (Infection)")
-      st.metric(
-          label="نسبة شدة المرض (Disease Severity)",
-          value=f"{severity_pct:.2f}%",
-      )
-      st.info(f"**مستوى التدخل:** {tier}")
-      st.warning(f"**الإجراء الموصى به:** {action}")
-
-    elif is_healthy:
-      st.success("✅ النتيجة: ورقة سليمة تماماً (Healthy)")
-      st.write("الورقة خالية من أعراض المرض؛ لا يلزم أي تدخل.")
-    else:
-      st.warning(
-          "لم يتم التعرف على ورقة بوضوح؛ تأكدي من التقاط صورة أقرب وبإضاءة"
-          " مناسبة."
-      )
-
-    st.divider()
